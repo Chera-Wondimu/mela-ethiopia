@@ -1,5 +1,5 @@
 
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import {
   Search,
   MapPin,
@@ -14,24 +14,32 @@ import {
   ChevronDown,
 } from 'lucide-react'
 
-const categories = [
-  'All products',
-  'Vegetables',
-  'Fruits',
-  'Grains',
-  'Cooking essentials',
-]
+const API_URL = 'http://localhost:5001/api'
 
-const products = [
-  { id: 1, name: 'Tomatoes', category: 'Vegetables', emoji: '🍅', unit: '1 kg' },
-  { id: 2, name: 'Red onions', category: 'Vegetables', emoji: '🧅', unit: '1 kg' },
-  { id: 3, name: 'Potatoes', category: 'Vegetables', emoji: '🥔', unit: '1 kg' },
-  { id: 4, name: 'Bananas', category: 'Fruits', emoji: '🍌', unit: '1 kg' },
-  { id: 5, name: 'Avocados', category: 'Fruits', emoji: '🥑', unit: '1 kg' },
-  { id: 6, name: 'Teff', category: 'Grains', emoji: '🌾', unit: '1 kg' },
-  { id: 7, name: 'Wheat', category: 'Grains', emoji: '🌾', unit: '1 kg' },
-  { id: 8, name: 'Cooking oil', category: 'Cooking essentials', emoji: '🫗', unit: '1 litre' },
-]
+type Category = {
+  id: string
+  name: string
+  slug: string
+}
+
+type Product = {
+  id: string
+  name: string
+  slug: string
+  unit: string
+  category: Category
+}
+
+const productEmojis: Record<string, string> = {
+  tomatoes: '🍅',
+  onions: '🧅',
+  potatoes: '🥔',
+  bananas: '🍌',
+  avocados: '🥑',
+  teff: '🌾',
+  wheat: '🌾',
+  'cooking-oil': '🫗',
+}
 
 function App() {
   const [search, setSearch] = useState('')
@@ -39,16 +47,60 @@ function App() {
   const [city, setCity] = useState('Adama')
   const [menuOpen, setMenuOpen] = useState(false)
 
+  const [products, setProducts] = useState<Product[]>([])
+  const [categories, setCategories] = useState<Category[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+
+  // Load products and categories from the backend
+  useEffect(() => {
+    const loadMarketData = async () => {
+      try {
+        setLoading(true)
+        setError('')
+
+        const [productsResponse, categoriesResponse] = await Promise.all([
+          fetch(`${API_URL}/products`),
+          fetch(`${API_URL}/categories`),
+        ])
+
+        if (!productsResponse.ok || !categoriesResponse.ok) {
+          throw new Error('Unable to load market data. Please try again.')
+        }
+
+        const productsData = await productsResponse.json()
+        const categoriesData = await categoriesResponse.json()
+
+        setProducts(productsData.products || [])
+        setCategories(categoriesData.categories || [])
+      } catch (err) {
+        console.error('Market data error:', err)
+        setError(
+          'Could not connect to Mela. Please check that the backend server is running.',
+        )
+      } finally {
+        setLoading(false)
+      }
+    }
+
+    loadMarketData()
+  }, [])
+
   const filteredProducts = useMemo(() => {
     return products.filter((product) => {
-      const matchesSearch = product.name.toLowerCase().includes(search.toLowerCase())
+      const matchesSearch = product.name
+        .toLowerCase()
+        .includes(search.toLowerCase())
+
       const matchesCategory =
         selectedCategory === 'All products' ||
-        product.category === selectedCategory
+        product.category.name === selectedCategory
 
       return matchesSearch && matchesCategory
     })
-  }, [search, selectedCategory])
+  }, [products, search, selectedCategory])
+
+  const popularProducts = products.slice(0, 4)
 
   return (
     <div className="min-h-screen bg-[#faf9f4] text-[#18372b]">
@@ -60,7 +112,9 @@ function App() {
               <Leaf size={23} />
             </div>
             <div>
-              <h1 className="text-2xl font-extrabold tracking-tight">mela<span className="text-[#d28a36]">.</span></h1>
+              <h1 className="text-2xl font-extrabold tracking-tight">
+                mela<span className="text-[#d28a36]">.</span>
+              </h1>
               <p className="-mt-1 text-[10px] font-medium tracking-widest text-[#78867d]">
                 ETHIOPIA MARKET TRACKER
               </p>
@@ -68,9 +122,15 @@ function App() {
           </a>
 
           <div className="hidden items-center gap-8 text-sm font-semibold text-[#52645a] md:flex">
-            <a href="#products" className="transition hover:text-[#194b35]">Explore prices</a>
-            <a href="#how-it-works" className="transition hover:text-[#194b35]">How it works</a>
-            <a href="#about" className="transition hover:text-[#194b35]">About Mela</a>
+            <a href="#products" className="transition hover:text-[#194b35]">
+              Explore prices
+            </a>
+            <a href="#how-it-works" className="transition hover:text-[#194b35]">
+              How it works
+            </a>
+            <a href="#about" className="transition hover:text-[#194b35]">
+              About Mela
+            </a>
           </div>
 
           <div className="hidden items-center gap-3 md:flex">
@@ -95,10 +155,18 @@ function App() {
         {menuOpen && (
           <div className="border-t border-[#e9e9df] bg-[#faf9f4] p-5 md:hidden">
             <div className="flex flex-col gap-4 font-semibold">
-              <a href="#products" onClick={() => setMenuOpen(false)}>Explore prices</a>
-              <a href="#how-it-works" onClick={() => setMenuOpen(false)}>How it works</a>
-              <a href="#about" onClick={() => setMenuOpen(false)}>About Mela</a>
-              <button className="rounded-xl bg-[#194b35] p-3 text-white">Sign in</button>
+              <a href="#products" onClick={() => setMenuOpen(false)}>
+                Explore prices
+              </a>
+              <a href="#how-it-works" onClick={() => setMenuOpen(false)}>
+                How it works
+              </a>
+              <a href="#about" onClick={() => setMenuOpen(false)}>
+                About Mela
+              </a>
+              <button className="rounded-xl bg-[#194b35] p-3 text-white">
+                Sign in
+              </button>
             </div>
           </div>
         )}
@@ -163,7 +231,9 @@ function App() {
                     <p className="text-xs font-semibold uppercase tracking-wider text-[#839087]">
                       Your local market
                     </p>
-                    <h3 className="mt-1 text-xl font-extrabold">Discover products</h3>
+                    <h3 className="mt-1 text-xl font-extrabold">
+                      Discover products
+                    </h3>
                   </div>
                   <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#edf3e9] text-[#194b35]">
                     <ShoppingBasket size={23} />
@@ -173,25 +243,41 @@ function App() {
                 <div className="mt-6 rounded-xl border border-[#e8eae2] bg-[#faf9f4] p-3">
                   <div className="flex items-center gap-3">
                     <Search className="text-[#829087]" size={19} />
-                    <span className="text-sm text-[#829087]">What do you need today?</span>
+                    <span className="text-sm text-[#829087]">
+                      What do you need today?
+                    </span>
                   </div>
                 </div>
 
                 <div className="mt-5 flex items-center justify-between">
                   <p className="font-bold">Popular products</p>
-                  <span className="text-xs text-[#829087]">Explore below</span>
+                  <span className="text-xs text-[#829087]">From our catalog</span>
                 </div>
 
                 <div className="mt-4 grid grid-cols-2 gap-3">
-                  {products.slice(0, 4).map((product) => (
+                  {popularProducts.map((product) => (
                     <div key={product.id} className="rounded-xl bg-[#f5f5ee] p-3">
                       <div className="flex h-16 items-center justify-center text-4xl">
-                        {product.emoji}
+                        {productEmojis[product.slug] || '🛒'}
                       </div>
                       <p className="mt-2 text-sm font-bold">{product.name}</p>
-                      <p className="mt-1 text-xs text-[#829087]">Price reports coming soon</p>
+                      <p className="mt-1 text-xs text-[#829087]">
+                        Price reports coming soon
+                      </p>
                     </div>
                   ))}
+
+                  {!loading && products.length === 0 && (
+                    <p className="col-span-2 py-5 text-center text-sm text-[#829087]">
+                      Products will appear here.
+                    </p>
+                  )}
+
+                  {loading && (
+                    <p className="col-span-2 py-5 text-center text-sm text-[#829087]">
+                      Loading products...
+                    </p>
+                  )}
                 </div>
 
                 <div className="mt-5 flex items-center gap-3 rounded-xl bg-[#edf3e9] p-3">
@@ -199,8 +285,12 @@ function App() {
                     <TrendingUp size={19} />
                   </div>
                   <div>
-                    <p className="text-sm font-bold text-[#194b35]">Better shopping decisions</p>
-                    <p className="text-xs text-[#718276]">Powered by local communities</p>
+                    <p className="text-sm font-bold text-[#194b35]">
+                      Better shopping decisions
+                    </p>
+                    <p className="text-xs text-[#718276]">
+                      Powered by local communities
+                    </p>
                   </div>
                 </div>
               </div>
@@ -227,7 +317,9 @@ function App() {
                     value={search}
                     onChange={(e) => {
                       setSearch(e.target.value)
-                      document.getElementById('products')?.scrollIntoView({ behavior: 'smooth' })
+                      document.getElementById('products')?.scrollIntoView({
+                        behavior: 'smooth',
+                      })
                     }}
                     placeholder="Try tomatoes, onions, teff..."
                     className="w-full bg-transparent text-sm outline-none placeholder:text-[#a3aaa3]"
@@ -270,7 +362,10 @@ function App() {
         </section>
 
         {/* Products */}
-        <section id="products" className="mx-auto max-w-7xl scroll-mt-24 px-5 py-20 lg:px-8">
+        <section
+          id="products"
+          className="mx-auto max-w-7xl scroll-mt-24 px-5 py-20 lg:px-8"
+        >
           <div className="flex flex-col justify-between gap-5 md:flex-row md:items-end">
             <div>
               <p className="text-xs font-extrabold uppercase tracking-[0.2em] text-[#b47b36]">
@@ -288,72 +383,107 @@ function App() {
             </div>
           </div>
 
-          <div className="mt-8 flex gap-2 overflow-x-auto pb-3">
-            {categories.map((category) => (
+          {/* API error */}
+          {error && (
+            <div className="mt-8 rounded-xl border border-red-200 bg-red-50 p-5 text-sm text-red-700">
+              {error}
               <button
-                key={category}
-                onClick={() => setSelectedCategory(category)}
-                className={`whitespace-nowrap rounded-full px-5 py-3 text-sm font-bold transition ${
-                  selectedCategory === category
-                    ? 'bg-[#194b35] text-white'
-                    : 'border border-[#e4e6dc] bg-white text-[#647268] hover:border-[#194b35]'
-                }`}
+                onClick={() => window.location.reload()}
+                className="ml-2 font-bold underline"
               >
-                {category}
-              </button>
-            ))}
-          </div>
-
-          <div className="mt-6 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-            {filteredProducts.map((product) => (
-              <article
-                key={product.id}
-                className="group rounded-2xl border border-[#e9e9df] bg-white p-5 transition hover:-translate-y-1 hover:border-[#c6d5c8] hover:shadow-xl hover:shadow-[#18372b]/5"
-              >
-                <div className="flex h-36 items-center justify-center rounded-xl bg-[#f5f5ee] text-6xl transition group-hover:bg-[#edf3e9]">
-                  {product.emoji}
-                </div>
-
-                <div className="mt-5">
-                  <span className="rounded-full bg-[#edf3e9] px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-[#427052]">
-                    {product.category}
-                  </span>
-                  <h3 className="mt-3 text-lg font-extrabold">{product.name}</h3>
-                  <p className="mt-1 text-xs text-[#839087]">{product.unit}</p>
-                </div>
-
-                <div className="mt-5 border-t border-[#eff0e9] pt-4">
-                  <p className="text-sm font-semibold text-[#718078]">
-                    No verified reports yet
-                  </p>
-                  <p className="mt-1 text-xs text-[#a0aaa1]">
-                    Be the first to contribute.
-                  </p>
-                  <button className="mt-4 flex w-full items-center justify-center gap-2 rounded-lg border border-[#dce5dc] py-3 text-xs font-bold text-[#194b35] transition hover:bg-[#edf3e9]">
-                    <Plus size={15} /> Submit a price
-                  </button>
-                </div>
-              </article>
-            ))}
-          </div>
-
-          {filteredProducts.length === 0 && (
-            <div className="rounded-2xl border border-dashed border-[#d9ded4] bg-white p-12 text-center">
-              <Search className="mx-auto text-[#829087]" size={32} />
-              <h3 className="mt-4 text-lg font-bold">No products found</h3>
-              <p className="mt-2 text-sm text-[#839087]">
-                Try another search or select a different category.
-              </p>
-              <button
-                onClick={() => {
-                  setSearch('')
-                  setSelectedCategory('All products')
-                }}
-                className="mt-5 font-bold text-[#194b35] underline"
-              >
-                Clear filters
+                Retry
               </button>
             </div>
+          )}
+
+          {/* Category filters */}
+          <div className="mt-8 flex gap-2 overflow-x-auto pb-3">
+            {['All products', ...categories.map((category) => category.name)].map(
+              (category) => (
+                <button
+                  key={category}
+                  onClick={() => setSelectedCategory(category)}
+                  className={`whitespace-nowrap rounded-full px-5 py-3 text-sm font-bold transition ${
+                    selectedCategory === category
+                      ? 'bg-[#194b35] text-white'
+                      : 'border border-[#e4e6dc] bg-white text-[#647268] hover:border-[#194b35]'
+                  }`}
+                >
+                  {category}
+                </button>
+              ),
+            )}
+          </div>
+
+          {/* Loading */}
+          {loading && (
+            <div className="mt-6 rounded-2xl border border-[#e9e9df] bg-white p-12 text-center">
+              <div className="mx-auto h-8 w-8 animate-spin rounded-full border-4 border-[#e5e9df] border-t-[#194b35]" />
+              <p className="mt-4 text-sm font-semibold text-[#718078]">
+                Loading products from Mela...
+              </p>
+            </div>
+          )}
+
+          {/* Product cards */}
+          {!loading && !error && (
+            <>
+              <div className="mt-6 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+                {filteredProducts.map((product) => (
+                  <article
+                    key={product.id}
+                    className="group rounded-2xl border border-[#e9e9df] bg-white p-5 transition hover:-translate-y-1 hover:border-[#c6d5c8] hover:shadow-xl hover:shadow-[#18372b]/5"
+                  >
+                    <div className="flex h-36 items-center justify-center rounded-xl bg-[#f5f5ee] text-6xl transition group-hover:bg-[#edf3e9]">
+                      {productEmojis[product.slug] || '🛒'}
+                    </div>
+
+                    <div className="mt-5">
+                      <span className="rounded-full bg-[#edf3e9] px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-[#427052]">
+                        {product.category.name}
+                      </span>
+                      <h3 className="mt-3 text-lg font-extrabold">
+                        {product.name}
+                      </h3>
+                      <p className="mt-1 text-xs text-[#839087]">
+                        1 {product.unit}
+                      </p>
+                    </div>
+
+                    <div className="mt-5 border-t border-[#eff0e9] pt-4">
+                      <p className="text-sm font-semibold text-[#718078]">
+                        No verified reports yet
+                      </p>
+                      <p className="mt-1 text-xs text-[#a0aaa1]">
+                        Be the first to contribute.
+                      </p>
+                      <button className="mt-4 flex w-full items-center justify-center gap-2 rounded-lg border border-[#dce5dc] py-3 text-xs font-bold text-[#194b35] transition hover:bg-[#edf3e9]">
+                        <Plus size={15} /> Submit a price
+                      </button>
+                    </div>
+                  </article>
+                ))}
+              </div>
+
+              {filteredProducts.length === 0 && (
+                <div className="rounded-2xl border border-dashed border-[#d9ded4] bg-white p-12 text-center">
+                  <Search className="mx-auto text-[#829087]" size={32} />
+                  <h3 className="mt-4 text-lg font-bold">No products found</h3>
+                  <p className="mt-2 text-sm text-[#839087]">
+                    Try another search or select a different category.
+                  </p>
+                  <button
+                    onClick={() => {
+                      setSearch('')
+                      setSelectedCategory('All products')
+                    }}
+                    className="mt-5 font-bold text-[#194b35] underline"
+                  >
+                    Clear filters
+                  </button>
+                </div>
+              )}
+            </>
           )}
         </section>
 
@@ -379,27 +509,35 @@ function App() {
                   number: '01',
                   icon: <Search size={24} />,
                   title: 'Discover',
-                  description: 'Find everyday products and explore available price reports in your city.',
+                  description:
+                    'Find everyday products and explore available price reports in your city.',
                 },
                 {
                   number: '02',
                   icon: <TrendingUp size={24} />,
                   title: 'Compare',
-                  description: 'Compare reported prices from different local markets.',
+                  description:
+                    'Compare reported prices from different local markets.',
                 },
                 {
                   number: '03',
                   icon: <ShoppingBasket size={24} />,
                   title: 'Contribute',
-                  description: 'Share prices you observe and help other households make informed decisions.',
+                  description:
+                    'Share prices you observe and help other households make informed decisions.',
                 },
               ].map((item) => (
-                <div key={item.number} className="rounded-2xl border border-[#e3e5da] bg-white p-7">
+                <div
+                  key={item.number}
+                  className="rounded-2xl border border-[#e3e5da] bg-white p-7"
+                >
                   <div className="flex items-center justify-between">
                     <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-[#edf3e9] text-[#194b35]">
                       {item.icon}
                     </div>
-                    <span className="text-3xl font-black text-[#e5e9df]">{item.number}</span>
+                    <span className="text-3xl font-black text-[#e5e9df]">
+                      {item.number}
+                    </span>
                   </div>
                   <h3 className="mt-6 text-xl font-extrabold">{item.title}</h3>
                   <p className="mt-3 text-sm leading-7 text-[#718078]">
@@ -412,7 +550,10 @@ function App() {
         </section>
 
         {/* Community CTA */}
-        <section id="about" className="mx-auto max-w-7xl px-5 py-20 lg:px-8">
+        <section
+          id="about"
+          className="mx-auto max-w-7xl px-5 py-20 lg:px-8"
+        >
           <div className="overflow-hidden rounded-3xl bg-[#194b35] px-7 py-12 md:px-14 md:py-16">
             <div className="grid items-center gap-8 md:grid-cols-[1fr_auto]">
               <div>
@@ -439,17 +580,27 @@ function App() {
       <footer className="border-t border-[#e9e9df] bg-white">
         <div className="mx-auto flex max-w-7xl flex-col justify-between gap-5 px-5 py-9 md:flex-row md:items-center lg:px-8">
           <div>
-            <h2 className="text-2xl font-extrabold">mela<span className="text-[#d28a36]">.</span></h2>
+            <h2 className="text-2xl font-extrabold">
+              mela<span className="text-[#d28a36]">.</span>
+            </h2>
             <p className="mt-1 text-xs text-[#839087]">
               Making market information accessible to everyone.
             </p>
           </div>
           <div className="flex flex-wrap gap-5 text-xs font-semibold text-[#718078]">
-            <a href="#products" className="hover:text-[#194b35]">Explore</a>
-            <a href="#how-it-works" className="hover:text-[#194b35]">How it works</a>
-            <a href="#about" className="hover:text-[#194b35]">About</a>
+            <a href="#products" className="hover:text-[#194b35]">
+              Explore
+            </a>
+            <a href="#how-it-works" className="hover:text-[#194b35]">
+              How it works
+            </a>
+            <a href="#about" className="hover:text-[#194b35]">
+              About
+            </a>
           </div>
-          <p className="text-xs text-[#9aa39b]">© 2026 Mela Ethiopia. Built for communities.</p>
+          <p className="text-xs text-[#9aa39b]">
+            © 2026 Mela Ethiopia. Built for communities.
+          </p>
         </div>
       </footer>
     </div>

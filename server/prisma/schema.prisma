@@ -1,0 +1,92 @@
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  USER
+  ADMIN
+}
+
+enum ReportStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+model User {
+  id           String        @id @default(cuid())
+  name         String
+  email        String        @unique
+  passwordHash String
+  role         UserRole      @default(USER)
+  reports      PriceReport[] @relation("SubmittedReports")
+  reviewed     PriceReport[] @relation("ReviewedReports")
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+}
+
+model City {
+  id      String   @id @default(cuid())
+  name    String
+  region  String?
+  slug    String   @unique
+  markets Market[]
+}
+
+model Market {
+  id        String        @id @default(cuid())
+  name      String
+  address   String?
+  cityId    String
+  city      City          @relation(fields: [cityId], references: [id])
+  reports   PriceReport[]
+  createdAt DateTime      @default(now())
+
+  @@unique([name, cityId])
+}
+
+model Category {
+  id       String    @id @default(cuid())
+  name     String
+  slug     String    @unique
+  products Product[]
+}
+
+model Product {
+  id         String        @id @default(cuid())
+  name       String
+  slug       String        @unique
+  unit       String
+  categoryId String
+  category   Category      @relation(fields: [categoryId], references: [id])
+  reports    PriceReport[]
+  createdAt  DateTime      @default(now())
+}
+
+model PriceReport {
+  id            String       @id @default(cuid())
+  productId     String
+  marketId      String
+  submittedById String
+  reviewedById  String?
+  amount        Decimal      @db.Decimal(12, 2)
+  currency      String       @default("ETB")
+  observedAt    DateTime
+  status        ReportStatus @default(PENDING)
+  reviewedAt    DateTime?
+  submittedAt   DateTime     @default(now())
+
+  product       Product      @relation(fields: [productId], references: [id])
+  market        Market       @relation(fields: [marketId], references: [id])
+  submittedBy   User         @relation("SubmittedReports", fields: [submittedById], references: [id])
+  reviewedBy    User?        @relation("ReviewedReports", fields: [reviewedById], references: [id])
+
+  @@index([productId, marketId, status])
+  @@index([status, observedAt])
+}
